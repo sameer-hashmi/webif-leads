@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Agent</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#14161f;--mut:#667085;--bd:#e3e6ee;--ac:#2f5bea;--bad:#c4321c;--ok:#12805c}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1220;--card:#181c2e;--tx:#eef0f8;--mut:#9aa3bd;--bd:#2a3050;--ac:#7b9bff;--bad:#ff8a73;--ok:#4fd1a0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5}
+.wrap{max-width:1000px;margin:0 auto;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:0 0 6px}h3{font-size:14px;margin:14px 0 4px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.sub{color:var(--mut);font-size:14px}
+button{font:inherit;padding:9px 14px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ac)}button:disabled{opacity:.5;cursor:wait}
+input,select{font:inherit;padding:9px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px}
+.badge{display:inline-block;font-size:12px;border-radius:6px;padding:2px 8px;border:1px solid var(--bd);margin-right:4px}
+.b1{color:var(--bad)}.b2{color:var(--ok)}
+ul{margin:4px 0;padding-left:20px}li{margin-bottom:4px}
+.why{color:var(--mut);font-size:13px}
+.msg{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px;white-space:pre-wrap;margin:6px 0}
+.chips span{display:inline-block;font-size:12px;background:var(--bg);border:1px solid var(--bd);border-radius:999px;padding:2px 9px;margin:2px 3px 2px 0}
+a{color:var(--ac)}
+.err{background:var(--card);border:1px solid var(--bad);color:var(--bad);border-radius:10px;padding:10px;margin-top:12px}
+.login{max-width:360px;margin:15vh auto;text-align:center}
+.login input{width:100%;margin:10px 0}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+const app=document.getElementById("app");
+let pw=localStorage.getItem("pw")||"",data=null,view=0,msgs=[];
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safe=u=>/^https?:\/\//i.test(u||"")?u:null;
+const waNum=p=>{let d=String(p||"").replace(/\D/g,"");if(d.startsWith("0"))d="92"+d.slice(1);return d};
+const social=(u,base)=>{if(!u)return null;return safe(u)||base+String(u).replace(/^@/,"")};
+
+async function api(path,method){
+  const r=await fetch("/.netlify/functions/"+path,{method:method||"GET",headers:{"x-app-password":pw}});
+  if(r.status===401){pw="";localStorage.removeItem("pw");throw new Error("auth")}
+  return r.json();
+}
+function loginScreen(msg){
+  app.innerHTML='<div class="login card"><h2>Lead Agent</h2><div class="sub">'+(msg||"Enter your password")+'</div><input id="p" type="password" placeholder="Password"><button id="go">Open</button></div>';
+  document.getElementById("go").onclick=()=>{pw=document.getElementById("p").value;localStorage.setItem("pw",pw);load()};
+}
+function contacts(l){
+  const r=[];
+  if(l.phone)r.push("📞 "+esc(l.phone)+' · <a target="_blank" rel="noopener" href="https://wa.me/'+waNum(l.phone)+'">WhatsApp</a>');
+  if(l.whatsapp&&l.whatsapp!==l.phone)r.push("💬 "+esc(l.whatsapp)+' · <a target="_blank" rel="noopener" href="https://wa.me/'+waNum(l.whatsapp)+'">Open</a>');
+  if(l.email)r.push('✉️ <a href="mailto:'+esc(l.email)+'">'+esc(l.email)+'</a>');
+  const ig=social(l.instagram,"https://instagram.com/"),fb=social(l.facebook,"https://facebook.com/");
+  if(ig)r.push('📸 <a target="_blank" rel="noopener" href="'+esc(ig)+'">Instagram</a>');
+  if(fb)r.push('👍 <a target="_blank" rel="noopener" href="'+esc(fb)+'">Facebook</a>');
+  if(l.address)r.push("📍 "+esc(l.address));
+  if(l.mapsLink)r.push('🗺️ <a target="_blank" rel="noopener" href="'+esc(l.mapsLink)+'">Google Maps par dekhein</a>');
+  return r.length?r.map(x=>"<div>"+x+"</div>").join(""):'<div class="sub">No contact details found. Search the name on Google Maps.</div>';
+}
+function msgBox(t){msgs.push(t||"");return '<div class="msg">'+esc(t)+'</div><button class="ghost" onclick="cp('+(msgs.length-1)+',this)">Copy message</button>'}
+function cp(i,b){navigator.clipboard.writeText(msgs[i]).then(()=>{b.textContent="Copied!";setTimeout(()=>b.textContent="Copy message",1500)}).catch(()=>{})}
+function chips(a){if(!a)return"";const c=[];
+  if(a.error)c.push("Site unreachable");else{
+  c.push(a.https?"HTTPS ok":"No HTTPS");c.push("Load "+(a.loadMs/1000).toFixed(1)+"s");
+  c.push(a.hasViewportTag?"Mobile tag ok":"Not mobile friendly");
+  if(a.copyrightYear)c.push("© "+a.copyrightYear);}
+  return '<div class="chips">'+c.map(x=>"<span>"+esc(x)+"</span>").join("")+"</div>"}
+
+function render(){
+  msgs=[];
+  const st=data.status||{},list=[data.latest,...data.history.slice(1)].filter(Boolean);
+  const cur=view===0?data.latest:data.history[view];
+  let h='<header><div><h1>Lead Agent</h1><div class="sub">'+(cur?"Updated "+new Date(cur.generatedAt).toLocaleString():"No leads yet")+(st.running?" · searching now…":"")+'</div></div><div>'
+   +(data.history.length>1?'<select id="hv">'+data.history.map((x,i)=>'<option value="'+i+'"'+(i===view?" selected":"")+">"+new Date(x.generatedAt).toLocaleString()+"</option>").join("")+"</select> ":"")
+   +'<button id="run"'+(st.running?" disabled":"")+'>Find leads now</button></div></header>';
+  if(st.error)h+='<div class="err">Last run failed: '+esc(st.error)+"</div>";
+  if(!cur){h+='<div class="card" style="margin-top:16px">No leads yet. Click <b>Find leads now</b>. It takes 1 to 3 minutes. After that it runs automatically every 3 hours.</div>'}
+  else{
+    const w=cur.withSite||{},n=cur.noSite||{};
+    h+='<div class="grid"><div class="card"><span class="badge b1">Lead 1 · Has website with problems</span><h2>'+esc(w.name)+'</h2>'
+     +(safe(w.url)?'<a target="_blank" rel="noopener" href="'+esc(w.url)+'">'+esc(w.url)+"</a>":"")+chips(w.audit)
+     +"<h3>Problems found</h3><ul>"+(w.problems||[]).map(p=>"<li><b>"+esc(p.issue)+'</b><div class="why">'+esc(p.whyItHurts)+"</div></li>").join("")+"</ul>"
+     +"<h3>Contact</h3>"+contacts(w)+"<h3>Pitch angle</h3><div>"+esc(w.pitchAngle)+"</div><h3>Message</h3>"+msgBox(w.message)+"</div>"
+     +'<div class="card"><span class="badge b2">Lead 2 · No website</span><h2>'+esc(n.name)+"</h2>"+(n.notes?'<div class="sub">'+esc(n.notes)+"</div>":"")
+     +"<h3>Contact and social</h3>"+contacts(n)+"<h3>Pitch angle</h3><div>"+esc(n.pitchAngle)+"</div><h3>Outreach message</h3>"+msgBox(n.message)+"</div></div>";
+  }
+  app.innerHTML='<div>'+h+"</div>";
+  document.getElementById("run").onclick=async()=>{await api("run-now","POST");data.status={running:true};render()};
+  const hv=document.getElementById("hv");if(hv)hv.onchange=e=>{view=+e.target.value;render()};
+}
+async function load(){
+  try{data=await api("get-leads");render()}catch(e){if(e.message==="auth")loginScreen(pw?"Wrong password, try again":"Enter your password");else app.innerHTML='<div class="err">'+esc(e.message)+"</div>"}
+}
+load();setInterval(()=>{if(!document.hidden&&!document.getElementById("go"))load()},60000);
+</script>
+</body>
+</html>
